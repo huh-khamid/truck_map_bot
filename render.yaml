@@ -15,7 +15,7 @@ services:
       - key: ORS_API_KEY
         sync: false
       - key: ORS_BASE_URL
-        value: https://api.openrouteservice.org
+        value: https://api.heigit.org
       - key: ALLOWED_IDS
         sync: false
       - key: WEBHOOK_HOST
