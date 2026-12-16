@@ -18,7 +18,7 @@ class _FakeResp:
         self.status = status
         self._payload = payload
 
-    async def json(self):
+    async def json(self, **kwargs):
         return self._payload
 
     async def __aenter__(self):
