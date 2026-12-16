@@ -25,9 +25,13 @@ def last_cargo_kb(weight: float, height: float) -> InlineKeyboardMarkup:
     return b.as_markup()
 
 
+TRIP_BTN = "🚛 В путь"
+SETTINGS_BTN = "⚙️ Параметры ТС"
+
+
 def main_menu_kb() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
-        keyboard=[[KeyboardButton(text="/trip"), KeyboardButton(text="/settings")]],
+        keyboard=[[KeyboardButton(text=TRIP_BTN), KeyboardButton(text=SETTINGS_BTN)]],
         resize_keyboard=True,
         is_persistent=True,
     )

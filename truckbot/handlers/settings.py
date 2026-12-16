@@ -8,7 +8,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from truckbot import database
-from truckbot.keyboards import SettingsCD, main_menu_kb, settings_kb
+from truckbot.keyboards import SETTINGS_BTN, SettingsCD, main_menu_kb, settings_kb
 from truckbot.states import SettingsFlow
 
 _FIELD_LABELS = {
@@ -36,6 +36,7 @@ def _parse(text: str) -> float | None:
 def setup_router(router: Router) -> None:
 
     @router.message(Command("settings"))
+    @router.message(F.text == SETTINGS_BTN)
     async def cmd_settings(message: Message, state: FSMContext, db_pool: asyncpg.Pool) -> None:
         user = await database.get_user(db_pool, message.from_user.id)
         if not user or not user["tractor_length"]:

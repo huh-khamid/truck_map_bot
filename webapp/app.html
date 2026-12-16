@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>TruckMap</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:    var(--tg-theme-bg-color,#17212b);
+  --bg2:   var(--tg-theme-secondary-bg-color,#232e3c);
+  --text:  var(--tg-theme-text-color,#f5f5f5);
+  --hint:  var(--tg-theme-hint-color,#708499);
+  --accent:var(--tg-theme-button-color,#2b9af3);
+  --atxt:  var(--tg-theme-button-text-color,#fff);
+  --link:  var(--tg-theme-link-color,#62b4f9);
+  --destruct:var(--tg-theme-destructive-text-color,#ef5350);
+}
+body{font-family:-apple-system,'Helvetica Neue',Arial,sans-serif;background:var(--bg);color:var(--text);height:100dvh;overflow:hidden}
+
+/* ── Screens ── */
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden}
+.screen.hidden{display:none!important}
+
+/* ── Header ── */
+.hdr{display:flex;align-items:center;gap:10px;padding:14px 16px 10px;flex-shrink:0}
+.hdr h1{font-size:18px;font-weight:700;flex:1}
+.hdr .sub{font-size:13px;color:var(--hint);display:block;font-weight:400}
+
+/* ── Scrollable content ── */
+.content{flex:1;overflow-y:auto;padding:0 16px 24px}
+
+/* ── Card ── */
+.card{background:var(--bg2);border-radius:14px;padding:16px;margin-bottom:12px}
+.card-title{font-size:13px;color:var(--hint);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px}
+.param-row{display:flex;justify-content:space-between;align-items:center;padding:4px 0}
+.param-row+.param-row{border-top:1px solid rgba(255,255,255,.05);padding-top:8px;margin-top:4px}
+.param-label{font-size:14px;color:var(--hint)}
+.param-val{font-size:14px;font-weight:600}
+
+/* ── Buttons ── */
+.btn{width:100%;padding:14px 16px;border-radius:12px;border:none;font-size:16px;font-weight:600;cursor:pointer;transition:opacity .15s;outline:none}
+.btn:active{opacity:.75}
+.btn-primary{background:var(--accent);color:var(--atxt);margin-bottom:10px}
+.btn-secondary{background:var(--bg2);color:var(--text)}
+.btn-ghost{background:transparent;color:var(--link);padding:12px}
+.btn-sm{padding:10px 16px;font-size:14px;border-radius:10px}
+
+/* ── Form inputs ── */
+.field{margin-bottom:14px}
+.field label{display:block;font-size:13px;color:var(--hint);margin-bottom:6px}
+.field input{width:100%;background:var(--bg2);border:1.5px solid transparent;border-radius:10px;padding:12px 14px;font-size:16px;color:var(--text);outline:none;transition:border-color .2s}
+.field input:focus{border-color:var(--accent)}
+.field small{display:block;font-size:12px;color:var(--hint);margin-top:4px}
+
+/* ── Loading ── */
+.spinner{width:36px;height:36px;border:3px solid var(--bg2);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;margin:0 auto 16px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-wrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.loading-text{color:var(--hint);font-size:15px}
+
+/* ── Map ── */
+#map{flex:1}
+.map-panel{flex-shrink:0;background:var(--bg);border-top:1px solid rgba(255,255,255,.07);padding:12px 16px}
+.steps{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.step-item{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+.step-badge{width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.1);color:var(--hint);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:background .2s,color .2s}
+.step-badge.done{background:var(--accent);color:#fff}
+.step-info{min-width:0}
+.step-lbl{font-size:10px;color:var(--hint);text-transform:uppercase;letter-spacing:.5px}
+.step-val{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.step-sep{color:var(--hint);font-size:18px;flex-shrink:0}
+.map-hint{font-size:12px;color:var(--hint);text-align:center}
+
+/* ── Route result ── */
+.route-stat{display:flex;gap:12px;margin-bottom:12px}
+.stat-box{flex:1;background:var(--bg2);border-radius:12px;padding:14px;text-align:center}
+.stat-num{font-size:22px;font-weight:700;color:var(--accent)}
+.stat-lbl{font-size:12px;color:var(--hint);margin-top:2px}
+.warn-list{background:var(--bg2);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.warn-item{font-size:13px;color:var(--destruct);padding:3px 0}
+.warn-item::before{content:'⚠️ '}
+.divider{height:1px;background:rgba(255,255,255,.07);margin:12px 0}
+
+/* ── Chips (last cargo) ── */
+.chip{display:inline-block;background:var(--bg2);border-radius:20px;padding:6px 14px;font-size:13px;cursor:pointer;border:none;color:var(--link);transition:opacity .15s}
+.chip:active{opacity:.7}
+</style>
+</head>
+<body>
+
+<!-- Loading -->
+<div id="s-loading" class="screen">
+  <div class="loading-wrap">
+    <div class="spinner"></div>
+    <div class="loading-text">Загрузка…</div>
+  </div>
+</div>
+
+<!-- Setup (first time) -->
+<div id="s-setup" class="screen hidden">
+  <div class="hdr"><h1>🚛 Настройка ТС</h1></div>
+  <div class="content">
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-title">Введи параметры один раз</div>
+      <div style="font-size:13px;color:var(--hint)">Данные нужны для расчёта ограничений на маршруте</div>
+    </div>
+    <div class="field">
+      <label>Длина с прицепом (м)</label>
+      <input id="setup-length" type="number" inputmode="decimal" placeholder="18.75" min="5" max="30" step="0.01">
+      <small>от 5 до 30 м</small>
+    </div>
+    <div class="field">
+      <label>Снаряжённая масса без груза (т)</label>
+      <input id="setup-weight" type="number" inputmode="decimal" placeholder="20" min="1" max="100" step="0.1">
+      <small>от 1 до 100 т</small>
+    </div>
+    <div class="field">
+      <label>Высота ТС (м)</label>
+      <input id="setup-height" type="number" inputmode="decimal" placeholder="4.0" min="1.5" max="6" step="0.01">
+      <small>от 1.5 до 6 м</small>
+    </div>
+    <div id="setup-err" style="color:var(--destruct);font-size:13px;margin-bottom:12px;min-height:18px"></div>
+    <button class="btn btn-primary" id="setup-save">Сохранить</button>
+  </div>
+</div>
+
+<!-- Home -->
+<div id="s-home" class="screen hidden">
+  <div class="hdr">
+    <div>
+      <h1>TruckMap</h1>
+      <span class="sub" id="home-name"></span>
+    </div>
+  </div>
+  <div class="content">
+    <div class="card" id="home-vehicle">
+      <div class="card-title">Параметры ТС</div>
+      <div class="param-row"><span class="param-label">📏 Длина</span><span class="param-val" id="h-len">—</span></div>
+      <div class="param-row"><span class="param-label">⚖️ Масса без груза</span><span class="param-val" id="h-wt">—</span></div>
+      <div class="param-row"><span class="param-label">📐 Высота</span><span class="param-val" id="h-ht">—</span></div>
+      <div class="param-row"><span class="param-label">↔️ Ширина</span><span class="param-val" id="h-wd">—</span></div>
+    </div>
+    <button class="btn btn-primary" id="btn-trip">🚛 В путь</button>
+    <button class="btn btn-secondary" id="btn-settings">⚙️ Параметры ТС</button>
+  </div>
+</div>
+
+<!-- Trip: cargo -->
+<div id="s-cargo" class="screen hidden">
+  <div class="hdr"><h1>Параметры груза</h1></div>
+  <div class="content">
+    <div id="last-cargo-wrap" class="hidden" style="margin-bottom:14px">
+      <button class="chip" id="last-cargo-btn">⟳ Как в прошлый раз: <span id="last-cargo-label"></span></button>
+    </div>
+    <div class="field">
+      <label>Вес груза (т)</label>
+      <input id="cargo-weight" type="number" inputmode="decimal" placeholder="15" min="0" max="100" step="0.1">
+      <small>от 0 до 100 т</small>
+    </div>
+    <div class="field">
+      <label>Высота с грузом (м)</label>
+      <input id="cargo-height" type="number" inputmode="decimal" placeholder="4.2" min="1" max="6" step="0.01">
+      <small>от 1 до 6 м (если равна пустому ТС — введи то же значение)</small>
+    </div>
+    <div id="cargo-err" style="color:var(--destruct);font-size:13px;margin-bottom:12px;min-height:18px"></div>
+    <button class="btn btn-primary" id="cargo-next">Выбрать маршрут →</button>
+  </div>
+</div>
+
+<!-- Trip: map -->
+<div id="s-map" class="screen hidden">
+  <div id="map"></div>
+  <div class="map-panel">
+    <div class="steps">
+      <div class="step-item">
+        <div class="step-badge" id="mb1">1</div>
+        <div class="step-info">
+          <div class="step-lbl">Откуда</div>
+          <div class="step-val" id="sv-from">не выбрано</div>
+        </div>
+      </div>
+      <div class="step-sep">→</div>
+      <div class="step-item">
+        <div class="step-badge" id="mb2">2</div>
+        <div class="step-info">
+          <div class="step-lbl">Куда</div>
+          <div class="step-val" id="sv-to">не выбрано</div>
+        </div>
+      </div>
+    </div>
+    <div class="map-hint" id="map-hint">Нажми на карте — точка отправления</div>
+  </div>
+</div>
+
+<!-- Route loading -->
+<div id="s-route-loading" class="screen hidden">
+  <div class="loading-wrap">
+    <div class="spinner"></div>
+    <div class="loading-text">Строю маршрут…</div>
+  </div>
+</div>
+
+<!-- Route result -->
+<div id="s-result" class="screen hidden">
+  <div class="hdr"><h1>Маршрут</h1></div>
+  <div class="content">
+    <div class="card" style="margin-bottom:12px">
+      <div style="font-size:13px;margin-bottom:6px">
+        📍 <span id="res-from" style="color:var(--hint)"></span>
+      </div>
+      <div style="font-size:13px">
+        🏁 <span id="res-to" style="color:var(--hint)"></span>
+      </div>
+    </div>
+    <div class="route-stat">
+      <div class="stat-box">
+        <div class="stat-num" id="res-dist">—</div>
+        <div class="stat-lbl">км</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" id="res-dur">—</div>
+        <div class="stat-lbl">в пути</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Параметры загруженного ТС</div>
+      <div class="param-row"><span class="param-label">⚖️ Полная масса</span><span class="param-val" id="res-wt">—</span></div>
+      <div class="param-row"><span class="param-label">📐 Высота с грузом</span><span class="param-val" id="res-ht">—</span></div>
+    </div>
+    <div id="res-warns" class="warn-list hidden"></div>
+    <button class="btn btn-primary" id="btn-gpx">📎 Скачать GPX</button>
+    <div class="divider"></div>
+    <div style="font-size:12px;color:var(--hint);text-align:center;margin-bottom:12px">
+      ❗️ Дорожные знаки имеют приоритет над данными бота
+    </div>
+    <button class="btn btn-secondary" id="btn-new-route">Новый маршрут</button>
+  </div>
+</div>
+
+<!-- Settings -->
+<div id="s-settings" class="screen hidden">
+  <div class="hdr"><h1>⚙️ Параметры ТС</h1></div>
+  <div class="content">
+    <div class="field">
+      <label>Длина с прицепом (м)</label>
+      <input id="set-length" type="number" inputmode="decimal" min="5" max="30" step="0.01">
+    </div>
+    <div class="field">
+      <label>Масса без груза (т)</label>
+      <input id="set-weight" type="number" inputmode="decimal" min="1" max="100" step="0.1">
+    </div>
+    <div class="field">
+      <label>Высота ТС (м)</label>
+      <input id="set-height" type="number" inputmode="decimal" min="1.5" max="6" step="0.01">
+    </div>
+    <div class="field">
+      <label>Ширина ТС (м)</label>
+      <input id="set-width" type="number" inputmode="decimal" min="1.5" max="4" step="0.01">
+    </div>
+    <div id="set-err" style="color:var(--destruct);font-size:13px;margin-bottom:12px;min-height:18px"></div>
+    <button class="btn btn-primary" id="set-save">Сохранить</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const tg = window.Telegram.WebApp;
+tg.expand();
+tg.enableClosingConfirmation();
+tg.disableVerticalSwipes?.();
+
+const API = '';  // same origin
+const hdrs = () => ({
+  'Content-Type': 'application/json',
+  'X-Telegram-Init-Data': tg.initData,
+});
+
+async function apiGet(path) {
+  const r = await fetch(API + path, { headers: hdrs() });
+  return r.json();
+}
+async function apiPut(path, body) {
+  const r = await fetch(API + path, { method: 'PUT', headers: hdrs(), body: JSON.stringify(body) });
+  return r.json();
+}
+async function apiPost(path, body) {
+  const r = await fetch(API + path, { method: 'POST', headers: hdrs(), body: JSON.stringify(body) });
+  return r.json();
+}
+
+// ── Navigation ────────────────────────────────────────────────────────────────
+const screens = document.querySelectorAll('.screen');
+const history = [];
+
+function showScreen(id, pushHistory = true) {
+  screens.forEach(s => s.classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+  if (pushHistory && history[history.length - 1] !== id) {
+    history.push(id);
+  }
+  const isHome = id === 's-home' || id === 's-loading';
+  tg.BackButton[isHome ? 'hide' : 'show']();
+  tg.MainButton.hide();
+}
+
+tg.BackButton.onClick(() => {
+  if (history.length > 1) {
+    history.pop();
+    const prev = history[history.length - 1];
+    showScreen(prev, false);
+    if (prev === 's-map') initMapButtons();
+  }
+});
+
+// ── User data ─────────────────────────────────────────────────────────────────
+let userData = null;
+let tripState = {};
+let routeResult = null;
+
+async function loadUser() {
+  showScreen('s-loading', false);
+  history.length = 0;
+  history.push('s-loading');
+  try {
+    userData = await apiGet('/api/me');
+    if (!userData.tractor_length) {
+      showScreen('s-setup');
+    } else {
+      showHomeScreen();
+    }
+  } catch (e) {
+    alert('Ошибка соединения. Попробуй ещё раз.');
+  }
+}
+
+// ── Home ──────────────────────────────────────────────────────────────────────
+function showHomeScreen() {
+  history.length = 0;
+  document.getElementById('home-name').textContent = userData.first_name || '';
+  document.getElementById('h-len').textContent = (userData.tractor_length || 0).toFixed(2) + ' м';
+  document.getElementById('h-wt').textContent  = (userData.weight_empty  || 0).toFixed(2) + ' т';
+  document.getElementById('h-ht').textContent  = (userData.vehicle_height || 0).toFixed(2) + ' м';
+  document.getElementById('h-wd').textContent  = (userData.vehicle_width  || 2.55).toFixed(2) + ' м';
+  showScreen('s-home');
+}
+
+document.getElementById('btn-trip').onclick = () => showCargoScreen();
+document.getElementById('btn-settings').onclick = () => showSettingsScreen();
+
+// ── Setup ─────────────────────────────────────────────────────────────────────
+document.getElementById('setup-save').onclick = async () => {
+  const length = parseFloat(document.getElementById('setup-length').value.replace(',','.'));
+  const weight = parseFloat(document.getElementById('setup-weight').value.replace(',','.'));
+  const height = parseFloat(document.getElementById('setup-height').value.replace(',','.'));
+  const err = document.getElementById('setup-err');
+  if (isNaN(length) || length < 5 || length > 30)  { err.textContent = 'Длина: от 5 до 30 м'; return; }
+  if (isNaN(weight) || weight < 1 || weight > 100) { err.textContent = 'Масса: от 1 до 100 т'; return; }
+  if (isNaN(height) || height < 1.5 || height > 6) { err.textContent = 'Высота: от 1.5 до 6 м'; return; }
+  err.textContent = '';
+  const res = await apiPut('/api/me', { tractor_length: length, weight_empty: weight, vehicle_height: height, vehicle_width: 2.55 });
+  if (res.error) { err.textContent = res.error; return; }
+  userData = await apiGet('/api/me');
+  showHomeScreen();
+};
+
+// ── Cargo ─────────────────────────────────────────────────────────────────────
+function showCargoScreen() {
+  const lw = userData.last_cargo_weight, lh = userData.last_cargo_height;
+  const wrap = document.getElementById('last-cargo-wrap');
+  if (lw && lh) {
+    wrap.classList.remove('hidden');
+    document.getElementById('last-cargo-label').textContent = `${lw.toFixed(1)} т, ${lh.toFixed(2)} м`;
+    document.getElementById('last-cargo-btn').onclick = () => {
+      tripState.cargo_weight = lw;
+      tripState.cargo_height = lh;
+      showMapScreen();
+    };
+  } else {
+    wrap.classList.add('hidden');
+  }
+  document.getElementById('cargo-err').textContent = '';
+  showScreen('s-cargo');
+}
+
+document.getElementById('cargo-next').onclick = () => {
+  const w = parseFloat(document.getElementById('cargo-weight').value.replace(',','.'));
+  const h = parseFloat(document.getElementById('cargo-height').value.replace(',','.'));
+  const err = document.getElementById('cargo-err');
+  if (isNaN(w) || w < 0 || w > 100) { err.textContent = 'Вес груза: от 0 до 100 т'; return; }
+  if (isNaN(h) || h < 1 || h > 6)   { err.textContent = 'Высота: от 1 до 6 м'; return; }
+  err.textContent = '';
+  tripState.cargo_weight = w;
+  tripState.cargo_height = h;
+  showMapScreen();
+};
+
+// ── Map ───────────────────────────────────────────────────────────────────────
+let map = null, fromM = null, toM = null;
+let fromPt = null, toPt = null;
+
+function mkIcon(color) {
+  return L.divIcon({
+    html: `<div style="width:20px;height:20px;background:${color};border:3px solid rgba(255,255,255,.95);border-radius:50%;box-shadow:0 2px 10px rgba(0,0,0,.55)"></div>`,
+    iconSize: [20,20], iconAnchor: [10,10], className: '',
+  });
+}
+
+function showMapScreen() {
+  fromPt = null; toPt = null;
+  showScreen('s-map');
+  setTimeout(() => {
+    if (!map) {
+      map = L.map('map').setView([48, 20], 4);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors', maxZoom: 19,
+      }).addTo(map);
+      navigator.geolocation?.getCurrentPosition(
+        p => map.setView([p.coords.latitude, p.coords.longitude], 11),
+        () => {}
+      );
+      map.on('click', onMapClick);
+    } else {
+      if (fromM) { fromM.remove(); fromM = null; }
+      if (toM)   { toM.remove();   toM   = null; }
+      map.invalidateSize();
+    }
+    initMapButtons();
+  }, 50);
+}
+
+function onMapClick(e) {
+  const {lat, lng: lon} = e.latlng;
+  if (!fromPt) {
+    fromPt = {lat, lon};
+    fromM = L.marker([lat, lon], {icon: mkIcon('#4caf50')}).addTo(map).bindPopup('<b>Откуда</b>').openPopup();
+  } else if (!toPt) {
+    toPt = {lat, lon};
+    toM = L.marker([lat, lon], {icon: mkIcon('#ef5350')}).addTo(map).bindPopup('<b>Куда</b>').openPopup();
+  } else {
+    toPt = {lat, lon};
+    toM.setLatLng([lat, lon]).openPopup();
+  }
+  initMapButtons();
+}
+
+function initMapButtons() {
+  const c = n => `${n.lat.toFixed(5)}, ${n.lon.toFixed(5)}`;
+  document.getElementById('sv-from').textContent = fromPt ? c(fromPt) : 'не выбрано';
+  document.getElementById('sv-to').textContent   = toPt   ? c(toPt)   : 'не выбрано';
+  document.getElementById('mb1').classList.toggle('done', !!fromPt);
+  document.getElementById('mb2').classList.toggle('done', !!toPt);
+  if (!fromPt) {
+    document.getElementById('map-hint').textContent = 'Нажми на карте — точка отправления';
+    tg.MainButton.hide();
+  } else if (!toPt) {
+    document.getElementById('map-hint').textContent = 'Нажми — точка назначения';
+    tg.MainButton.hide();
+  } else {
+    document.getElementById('map-hint').textContent = '';
+    tg.MainButton.setText('Построить маршрут');
+    tg.MainButton.show();
+    tg.MainButton.onClick(buildRoute);
+  }
+}
+
+async function buildRoute() {
+  tg.MainButton.hide();
+  showScreen('s-route-loading');
+  history.push('s-route-loading');
+  try {
+    const data = await apiPost('/api/route', {
+      from_lon: fromPt.lon, from_lat: fromPt.lat,
+      to_lon:   toPt.lon,   to_lat:   toPt.lat,
+      cargo_weight: tripState.cargo_weight,
+      cargo_height: tripState.cargo_height,
+    });
+    if (data.error) {
+      alert('Не удалось построить маршрут:\n' + data.error);
+      history.pop();
+      showScreen('s-map', false);
+      initMapButtons();
+      return;
+    }
+    routeResult = data;
+    showResultScreen(data);
+  } catch (e) {
+    alert('Ошибка сети. Попробуй ещё раз.');
+    history.pop();
+    showScreen('s-map', false);
+    initMapButtons();
+  }
+}
+
+// ── Result ────────────────────────────────────────────────────────────────────
+function showResultScreen(data) {
+  document.getElementById('res-from').textContent  = data.from_name;
+  document.getElementById('res-to').textContent    = data.to_name;
+  document.getElementById('res-dist').textContent  = data.distance_km.toFixed(1);
+  document.getElementById('res-dur').textContent   = data.duration_str;
+  document.getElementById('res-wt').textContent    = data.total_weight.toFixed(2) + ' т';
+  document.getElementById('res-ht').textContent    = data.eff_height.toFixed(2) + ' м';
+
+  const warnsEl = document.getElementById('res-warns');
+  if (data.warnings && data.warnings.length) {
+    warnsEl.classList.remove('hidden');
+    warnsEl.innerHTML = data.warnings.map(w => `<div class="warn-item">${w}</div>`).join('');
+  } else {
+    warnsEl.classList.add('hidden');
+  }
+  showScreen('s-result');
+}
+
+document.getElementById('btn-gpx').onclick = () => {
+  if (!routeResult?.gpx) return;
+  const blob = new Blob([routeResult.gpx], {type: 'application/gpx+xml'});
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = 'route.gpx'; a.click();
+  URL.revokeObjectURL(url);
+};
+
+document.getElementById('btn-new-route').onclick = () => {
+  history.length = 0;
+  showScreen('s-home');
+  history.push('s-home');
+  showCargoScreen();
+};
+
+// ── Settings ──────────────────────────────────────────────────────────────────
+function showSettingsScreen() {
+  document.getElementById('set-length').value = userData.tractor_length  || '';
+  document.getElementById('set-weight').value = userData.weight_empty    || '';
+  document.getElementById('set-height').value = userData.vehicle_height  || '';
+  document.getElementById('set-width').value  = userData.vehicle_width   || 2.55;
+  document.getElementById('set-err').textContent = '';
+  showScreen('s-settings');
+}
+
+document.getElementById('set-save').onclick = async () => {
+  const length = parseFloat(document.getElementById('set-length').value.replace(',','.'));
+  const weight = parseFloat(document.getElementById('set-weight').value.replace(',','.'));
+  const height = parseFloat(document.getElementById('set-height').value.replace(',','.'));
+  const width  = parseFloat(document.getElementById('set-width').value.replace(',','.'));
+  const err = document.getElementById('set-err');
+  if (isNaN(length)||length<5||length>30)   { err.textContent='Длина: 5–30 м'; return; }
+  if (isNaN(weight)||weight<1||weight>100)  { err.textContent='Масса: 1–100 т'; return; }
+  if (isNaN(height)||height<1.5||height>6) { err.textContent='Высота: 1.5–6 м'; return; }
+  if (isNaN(width)||width<1.5||width>4)    { err.textContent='Ширина: 1.5–4 м'; return; }
+  err.textContent = '';
+  const res = await apiPut('/api/me', { tractor_length: length, weight_empty: weight, vehicle_height: height, vehicle_width: width });
+  if (res.error) { err.textContent = res.error; return; }
+  userData = await apiGet('/api/me');
+  history.pop();
+  showHomeScreen();
+};
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+loadUser();
+</script>
+</body>
+</html>

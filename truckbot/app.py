@@ -14,6 +14,9 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 from aiohttp import web
 
+from aiogram.types import MenuButtonWebApp, WebAppInfo
+
+from truckbot import api as truckbot_api
 from truckbot import config, database
 from truckbot.handlers import settings as settings_handler
 from truckbot.handlers import start, trip, webapp as webapp_handler
@@ -82,6 +85,15 @@ async def _on_startup(bot: Bot, dp: Dispatcher) -> None:
     else:
         logger.warning("WEBHOOK_HOST not set — running without registered webhook")
 
+    if config.WEBAPP_APP_URL:
+        await bot.set_chat_menu_button(
+            menu_button=MenuButtonWebApp(
+                text="📱 Открыть",
+                web_app=WebAppInfo(url=config.WEBAPP_APP_URL),
+            )
+        )
+        logger.info("Menu button set: %s", config.WEBAPP_APP_URL)
+
 
 async def _on_shutdown(dp: Dispatcher) -> None:
     pool: asyncpg.Pool | None = dp.get("db_pool")
@@ -127,6 +139,9 @@ def build_app(bot: Bot | None = None, dp: Dispatcher | None = None) -> web.Appli
 
     async def _startup(**_kw: object) -> None:
         await _on_startup(bot, dp)
+        # Also expose pool/session on the aiohttp app for REST API handlers
+        app["db_pool"]    = dp["db_pool"]
+        app["http_session"] = dp["http_session"]
 
     async def _shutdown(**_kw: object) -> None:
         await _on_shutdown(dp)
@@ -134,12 +149,16 @@ def build_app(bot: Bot | None = None, dp: Dispatcher | None = None) -> web.Appli
     dp.startup.register(_startup)
     dp.shutdown.register(_shutdown)
 
-    async def _webapp_map(request: web.Request) -> web.Response:
-        return web.FileResponse(_WEBAPP_DIR / "map.html")
+    def _serve(name: str):
+        async def _h(request: web.Request) -> web.Response:
+            return web.FileResponse(_WEBAPP_DIR / name)
+        return _h
 
     app = web.Application(middlewares=[_webhook_auth])
+    truckbot_api.setup_routes(app)
     app.router.add_get("/health", _health)
-    app.router.add_get("/webapp/map.html", _webapp_map)
+    app.router.add_get("/webapp/map.html", _serve("map.html"))
+    app.router.add_get("/webapp/app.html", _serve("app.html"))
     # aiohttp automatically handles HEAD for registered GET routes
 
     # secret_token=None because _webhook_auth middleware already enforced it
