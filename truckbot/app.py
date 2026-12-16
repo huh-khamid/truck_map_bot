@@ -68,9 +68,22 @@ def create_dispatcher() -> Dispatcher:
 # ── Lifecycle ─────────────────────────────────────────────────────────────────
 
 async def _on_startup(bot: Bot, dp: Dispatcher) -> None:
+    import asyncio as _asyncio
+
     pool: asyncpg.Pool = await database.create_pool()
-    await database.init_db(pool)
     dp["db_pool"] = pool
+
+    # Run init_db in the background so the server starts responding
+    # immediately.  Neon cold-start can take 1-2 min; health check must
+    # succeed before that.  The table already exists after first deploy.
+    async def _bg_init() -> None:
+        try:
+            await database.init_db(pool)
+            logger.info("DB initialised")
+        except Exception:
+            logger.exception("DB init failed — continuing anyway")
+
+    _asyncio.create_task(_bg_init())
 
     session = aiohttp.ClientSession()
     dp["http_session"] = session

@@ -32,9 +32,11 @@ CREATE TABLE IF NOT EXISTS users (
 # Errors that indicate Neon is waking up or the pool is saturated
 _WAKE_ERRORS = (
     OSError,
+    asyncio.TimeoutError,
     asyncpg.CannotConnectNowError,
     asyncpg.TooManyConnectionsError,
     asyncpg.ConnectionDoesNotExistError,
+    asyncpg.PostgresConnectionError,
 )
 
 
