@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: truck-map-bot
+    env: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot.py
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ORS_API_KEY
+        sync: false
+      - key: WHITELIST
+        sync: false
+      - key: WEBHOOK_HOST
+        sync: false
+      - key: WEBHOOK_SECRET
+        sync: false
