@@ -1,119 +1,147 @@
-# truck_map_bot 🚛
+# TruckMapBot — облачная версия
 
-Telegram-бот для прокладки маршрутов тяжёлых грузовиков (aiogram 3, PostgreSQL, OpenRouteService).
+Telegram-бот для прокладки маршрутов грузовых автомобилей (HGV). Строит маршрут с учётом ограничений по высоте, весу, длине и ширине через OpenRouteService; предупреждает о паромах, грунтовых и платных дорогах; отдаёт GPX-файл.
+
+**Ветка:** `cloud-version` · **Хостинг:** Render (free tier) · **БД:** Neon PostgreSQL
 
 ---
 
 ## Возможности
 
-| Команда | Описание |
-|---------|----------|
-| `/start` | Первый запуск — одноразовая настройка параметров ТС |
-| `/trip` | Построить маршрут с учётом груза |
-| `/settings` | Изменить параметры ТС |
-| `/cancel` | Отменить текущий диалог |
-
-- Принимает точку на карте **или** текстовый адрес (геокодинг через ORS)
-- Маршрут профиля **driving-hgv** с учётом высоты, массы, длины, ширины
-- Возвращает: расстояние, время в пути, предупреждения об ограничениях, **GPX-файл**
-- Whitelist до 5 Telegram ID через переменную окружения
-- `/health` endpoint для UptimeRobot
+- Первоначальная настройка ТС (длина, снаряжённая масса, высота; ширина по умолчанию 2,55 м)
+- `/trip` — маршрут по адресу, координатам `широта, долгота` или геолокации; кнопка «Как в прошлый раз»
+- `/settings` — редактирование параметров ТС
+- Предупреждения из ORS extra info: ограниченные дороги, паромы, грунтовые участки, платные дороги
+- GPX-файл для OsmAnd, Sygic и других навигаторов
+- Доступ ограничен списком до 5 Telegram ID (`ALLOWED_IDS`)
 
 ---
 
-## Деплой на Render (free tier)
+## Быстрый старт
 
-### 1. Получи API-ключи
+### 1. Neon — бесплатная PostgreSQL
 
-- **Telegram Bot Token** → [@BotFather](https://t.me/BotFather)
-- **ORS API Key** → [openrouteservice.org](https://openrouteservice.org) → Dashboard → API Keys (бесплатный тариф: 2000 запросов/день)
-- **PostgreSQL** → [neon.tech](https://neon.tech) или [supabase.com](https://supabase.com) — бесплатные тарифы
+1. Зарегистрируйся на [neon.tech](https://neon.tech).
+2. Создай проект → скопируй строку подключения вида:
+   ```
+   postgresql://user:pass@ep-xxx.neon.tech/neondb?sslmode=require&channel_binding=require
+   ```
+3. Вставь её в переменную `DATABASE_URL` (Render подхватит SSL автоматически).
 
-### 2. Создай сервис на Render
+### 2. OpenRouteService — API-ключ
 
-1. Зайди на [render.com](https://render.com) → New → Web Service
-2. Подключи GitHub-репозиторий `truck_map_bot`
-3. Настройки:
-   - **Environment**: Python 3
-   - **Build Command**: `pip install -r requirements.txt`
-   - **Start Command**: `python bot.py`
-   - **Plan**: Free
+1. Зарегистрируйся на [openrouteservice.org](https://openrouteservice.org/dev/#/signup).
+2. Создай токен (бесплатный тир: 2000 запросов/день).
+3. Скопируй в `ORS_API_KEY`.
 
-### 3. Задай переменные окружения в Render
+### 3. Telegram — токен бота
 
-| Переменная | Описание |
-|------------|----------|
-| `BOT_TOKEN` | Токен бота от BotFather |
-| `DATABASE_URL` | PostgreSQL DSN (например, от Neon: `postgresql://...?sslmode=require`) |
-| `ORS_API_KEY` | API-ключ OpenRouteService |
-| `WHITELIST` | Telegram ID через запятую (например: `123456789,987654321`) |
-| `WEBHOOK_HOST` | URL сервиса на Render, например `https://truck-map-bot.onrender.com` |
-| `WEBHOOK_SECRET` | Произвольная строка для защиты webhook (опционально) |
+1. Открой [@BotFather](https://t.me/BotFather) → `/newbot`.
+2. Скопируй токен в `BOT_TOKEN`.
+3. Своих пользователей добавь в `ALLOWED_IDS` (ID можно узнать через @userinfobot).
 
-> `PORT` Render проставляет автоматически — не задавай вручную.
+### 4. Render — деплой
 
-### 4. Настрой UptimeRobot (чтобы бот не засыпал)
+1. Создай аккаунт на [render.com](https://render.com) и подключи GitHub.
+2. **New → Web Service** → выбери репозиторий → ветка **cloud-version**.
+3. Render автоматически подхватит `render.yaml`:
+   - Build: `pip install -r requirements.txt`
+   - Start: `python main.py`
+   - Health check: `/health`
+4. В разделе **Environment** добавь переменные:
 
-Render Free спит после 15 минут бездействия. Чтобы этого не было:
+   | Переменная | Значение |
+   |---|---|
+   | `BOT_TOKEN` | токен от BotFather |
+   | `DATABASE_URL` | строка подключения Neon |
+   | `ORS_API_KEY` | ключ ORS |
+   | `ALLOWED_IDS` | список ID через запятую |
+   | `WEBHOOK_HOST` | `https://your-app.onrender.com` |
+   | `WEBHOOK_SECRET` | случайная строка 16–256 символов `[A-Za-z0-9_-]` |
 
-1. Зарегистрируйся на [uptimerobot.com](https://uptimerobot.com)
-2. New Monitor → HTTP(s)
-3. URL: `https://your-app-name.onrender.com/health`
-4. Интервал: каждые 5 минут
+5. После первого деплоя бот установит вебхук автоматически.
 
-### 5. После деплоя
+> **Генерация WEBHOOK_SECRET:**
+> ```bash
+> python -c "import secrets; print(secrets.token_urlsafe(32))"
+> ```
 
-Бот сам регистрирует webhook при старте. Проверь в Telegram — отправь `/start`.
+### 5. UptimeRobot — keep-alive для Render free tier
+
+Render усыпляет бесплатные сервисы через 15 минут бездействия. UptimeRobot будет их пинговать каждые 5 минут.
+
+1. Зарегистрируйся на [uptimerobot.com](https://uptimerobot.com).
+2. **Add New Monitor** → HTTP(s) → URL: `https://your-app.onrender.com/health`
+3. Интервал: 5 минут.
 
 ---
 
-## Локальная разработка
+## Локальный запуск
 
 ```bash
-cp .env.example .env
-# заполни .env
-
+git clone https://github.com/huh-khamid/truck_map_bot.git -b cloud-version
+cd truck_map_bot
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python bot.py
+pip install -r requirements-dev.txt
+cp .env.example .env   # заполни переменные
+python main.py
 ```
 
-> На локальной машине без публичного URL бот запустится, но webhook не зарегистрируется
-> (так как `WEBHOOK_HOST` не задан). Для тестирования используй [ngrok](https://ngrok.com)
-> или оставь `WEBHOOK_HOST` пустым и запусти в polling-режиме (требует доработки).
+Для локального запуска без публичного URL `WEBHOOK_HOST` можно не задавать — бот просто не зарегистрирует вебхук (логи предупредят).
 
 ---
 
-## Структура проекта
+## Переменные окружения
 
-```
-truck_map_bot/
-├── bot.py              # точка входа, aiohttp-сервер
-├── config.py           # переменные окружения
-├── database.py         # asyncpg, создание таблиц
-├── middleware.py       # whitelist middleware
-├── states.py           # FSM-состояния
-├── keyboards.py        # inline-клавиатуры
-├── handlers/
-│   ├── start.py        # /start, настройка ТС
-│   ├── trip.py         # /trip, маршрут
-│   └── settings.py     # /settings
-├── services/
-│   ├── ors.py          # ORS геокодинг + маршрут
-│   └── gpx.py          # генерация GPX
-├── requirements.txt
-├── render.yaml
-└── .env.example
+| Переменная | Обязательна | Описание |
+|---|---|---|
+| `BOT_TOKEN` | ✅ | Токен Telegram-бота |
+| `DATABASE_URL` | ✅ | DSN PostgreSQL; принимает `postgres://` и `postgresql://` + `sslmode=require` |
+| `ORS_API_KEY` | ✅ | Ключ OpenRouteService |
+| `ALLOWED_IDS` | ✅ | 1–5 Telegram ID через запятую |
+| `WEBHOOK_HOST` | — | Публичный URL сервиса (без `/`) |
+| `WEBHOOK_SECRET` | — | 16–256 символов `[A-Za-z0-9_-]`; `/webhook` вернёт 401 без корректного заголовка |
+| `ORS_BASE_URL` | — | Базовый URL ORS (по умолчанию `https://api.openrouteservice.org`) |
+| `PORT` | — | Порт сервера (Render выставляет автоматически) |
+
+---
+
+## Тесты
+
+```bash
+pip install -r requirements-dev.txt
+
+# Все тесты (DB-тесты пропустятся без локального Postgres)
+pytest
+
+# Только unit-тесты (без Postgres и без сети)
+pytest tests/test_config.py tests/test_gpx.py
+
+# DB-тесты с локальным Postgres
+TEST_DATABASE_URL=postgresql://localhost/truckbot_test pytest tests/test_db.py
+
+# Тесты вебхука и конверсации (с fake ORS)
+pytest tests/test_webhook.py tests/test_conversation.py
 ```
 
 ---
 
-## Параметры маршрутизации
+## Структура пакета
 
-Используется профиль `driving-hgv` OpenRouteService:
-- **Высота** = введённая высота с грузом
-- **Масса** = снаряжённая масса + масса груза
-- **Длина** = длина тягача с прицепом
-- **Ширина** = 2.55 м (стандарт EU, можно изменить через `/settings`)
-
-> ❗ Дорожные знаки и актуальные ограничения имеют приоритет над данными бота.
+```
+truckbot/
+  config.py       — конфигурация и валидация (все ошибки разом)
+  database.py     — asyncpg, ленивый пул, retry при холодном старте Neon
+  middleware.py   — проверка ALLOWED_IDS
+  keyboards.py    — inline-кнопки
+  states.py       — FSM-состояния
+  handlers/
+    start.py      — /start, /cancel, настройка ТС
+    trip.py       — /trip, построение маршрута
+    settings.py   — /settings
+  services/
+    ors.py        — клиент ORS (геокодинг + маршрут + extra_info)
+    gpx.py        — генерация GPX
+  app.py          — aiohttp-приложение, webhook, /health
+main.py           — точка входа
+```
