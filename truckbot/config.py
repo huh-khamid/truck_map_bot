@@ -54,7 +54,7 @@ def _collect_errors(env: dict | None = None) -> tuple[dict, list[str]]:
         errs.append("ORS_API_KEY: обязательная переменная не задана")
 
     # ORS_BASE_URL (optional, has a sane default)
-    cfg["ORS_BASE_URL"] = env.get("ORS_BASE_URL", "https://api.openrouteservice.org").rstrip("/")
+    cfg["ORS_BASE_URL"] = env.get("ORS_BASE_URL", "https://api.heigit.org").rstrip("/")
 
     # ALLOWED_IDS — 1 to 5 unique integer Telegram user IDs
     raw_ids = env.get("ALLOWED_IDS", "").strip()
