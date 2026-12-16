@@ -32,6 +32,7 @@ def setup_router(router: Router) -> None:
 
     @router.message(CommandStart())
     async def cmd_start(message: Message, state: FSMContext, db_pool: asyncpg.Pool) -> None:
+        await state.clear()
         user = await database.get_user(db_pool, message.from_user.id)
         if user and user["tractor_length"]:
             await message.answer(

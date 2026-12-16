@@ -21,15 +21,15 @@ _ORS_WARN_TEXTS: dict[int, str] = {
 
 
 def _geo_url() -> str:
-    return f"{config.ORS_BASE_URL}/geocode/search"
+    return f"{config.ORS_BASE_URL}/pelias/v1/search"
 
 
 def _rev_url() -> str:
-    return f"{config.ORS_BASE_URL}/geocode/reverse"
+    return f"{config.ORS_BASE_URL}/pelias/v1/reverse"
 
 
 def _dir_url() -> str:
-    return f"{config.ORS_BASE_URL}/v2/directions/driving-hgv/geojson"
+    return f"{config.ORS_BASE_URL}/openrouteservice/v2/directions/driving-hgv/geojson"
 
 
 async def geocode(
@@ -159,10 +159,12 @@ async def get_route(
     headers = {
         "Authorization": config.ORS_API_KEY,
         "Content-Type": "application/json",
-        "Accept": "application/json",
+        "Accept": "application/geo+json, application/json",
     }
     async with session.post(_dir_url(), json=body, headers=headers) as resp:
-        data = await resp.json()
+        # ORS returns application/geo+json on success; content_type=None skips
+        # the aiohttp content-type check that would otherwise raise ContentTypeError
+        data = await resp.json(content_type=None)
         if resp.status != 200:
             err = data.get("error", {})
             return err.get("message", f"ORS error {resp.status}")

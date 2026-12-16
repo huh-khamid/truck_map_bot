@@ -58,9 +58,9 @@ async def _dir_handler(req: web.Request) -> web.Response:
 @pytest_asyncio.fixture
 async def ors_server(aiohttp_server):
     app = web.Application()
-    app.router.add_get("/geocode/search", _geo_handler)
-    app.router.add_get("/geocode/reverse", _rev_handler)
-    app.router.add_post("/v2/directions/driving-hgv/geojson", _dir_handler)
+    app.router.add_get("/pelias/v1/search", _geo_handler)
+    app.router.add_get("/pelias/v1/reverse", _rev_handler)
+    app.router.add_post("/openrouteservice/v2/directions/driving-hgv/geojson", _dir_handler)
     return await aiohttp_server(app)
 
 

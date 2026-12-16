@@ -96,10 +96,10 @@ async def _build_route(
         f"📏 <b>Расстояние:</b> {result.distance_km:.1f} км\n"
         f"⏱ <b>Время:</b> {result.duration_str}\n\n"
         f"🚛 <b>Параметры ТС:</b>\n"
-        f"• Масса: {total_weight} т\n"
-        f"• Высота: {eff_height} м\n"
-        f"• Длина: {user['tractor_length']} м\n"
-        f"• Ширина: {user['vehicle_width'] or 2.55} м"
+        f"• Масса: {total_weight:.2f} т\n"
+        f"• Высота: {eff_height:.2f} м\n"
+        f"• Длина: {user['tractor_length']:.2f} м\n"
+        f"• Ширина: {(user['vehicle_width'] or 2.55):.2f} м"
         f"{warn_text}\n\n"
         f"❗️ <i>Дорожные знаки имеют приоритет над данными бота!</i>"
     )
@@ -153,7 +153,7 @@ def setup_router(router: Router) -> None:
         )
         await call.answer()
 
-    @router.message(TripFlow.cargo_weight)
+    @router.message(TripFlow.cargo_weight, ~Command("start", "settings", "trip", "cancel"))
     async def process_cargo_weight(message: Message, state: FSMContext) -> None:
         val = _parse_float(message.text or "")
         if val is None or not (0 <= val <= 100):
@@ -167,7 +167,7 @@ def setup_router(router: Router) -> None:
             parse_mode="HTML",
         )
 
-    @router.message(TripFlow.cargo_height)
+    @router.message(TripFlow.cargo_height, ~Command("start", "settings", "trip", "cancel"))
     async def process_cargo_height(message: Message, state: FSMContext) -> None:
         val = _parse_float(message.text or "")
         if val is None or not (1 <= val <= 6):
@@ -192,7 +192,7 @@ def setup_router(router: Router) -> None:
             "📍 Куда? Отправь геолокацию, адрес или «широта, долгота»:"
         )
 
-    @router.message(TripFlow.location_from, F.text)
+    @router.message(TripFlow.location_from, F.text, ~Command("start", "settings", "trip", "cancel"))
     async def from_text(
         message: Message, state: FSMContext, http_session: aiohttp.ClientSession
     ) -> None:
@@ -228,7 +228,7 @@ def setup_router(router: Router) -> None:
         await state.update_data(to_lon=lon, to_lat=lat, to_name=label)
         await _build_route(message, state, db_pool, http_session)
 
-    @router.message(TripFlow.location_to, F.text)
+    @router.message(TripFlow.location_to, F.text, ~Command("start", "settings", "trip", "cancel"))
     async def to_text(
         message: Message,
         state: FSMContext,
