@@ -117,8 +117,14 @@ def build_app(bot: Bot | None = None, dp: Dispatcher | None = None) -> web.Appli
     if dp is None:
         dp = create_dispatcher()
 
-    dp.startup.register(lambda: _on_startup(bot, dp))
-    dp.shutdown.register(lambda: _on_shutdown(dp))
+    async def _startup(**_kw: object) -> None:
+        await _on_startup(bot, dp)
+
+    async def _shutdown(**_kw: object) -> None:
+        await _on_shutdown(dp)
+
+    dp.startup.register(_startup)
+    dp.shutdown.register(_shutdown)
 
     app = web.Application(middlewares=[_webhook_auth])
     app.router.add_get("/health", _health)
