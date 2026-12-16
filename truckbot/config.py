@@ -117,3 +117,4 @@ WEBHOOK_PATH: str = f"/webhook/{_CFG['BOT_TOKEN']}"
 WEBHOOK_URL: str = f"{_CFG['WEBHOOK_HOST']}{WEBHOOK_PATH}"
 WEBHOOK_SECRET: str = _CFG["WEBHOOK_SECRET"]
 PORT: int = _CFG["PORT"]
+WEBAPP_URL: str = f"{_CFG['WEBHOOK_HOST']}/webapp/map.html" if _CFG["WEBHOOK_HOST"] else ""

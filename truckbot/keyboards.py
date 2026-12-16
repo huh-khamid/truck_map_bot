@@ -1,5 +1,10 @@
 from aiogram.filters.callback_data import CallbackData
-from aiogram.types import InlineKeyboardMarkup
+from aiogram.types import (
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    ReplyKeyboardMarkup,
+    WebAppInfo,
+)
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 
@@ -17,6 +22,20 @@ def last_cargo_kb(weight: float, height: float) -> InlineKeyboardMarkup:
         text=f"Как в прошлый раз ({weight} т, {height} м)",
         callback_data=LastCargoCD(),
     )
+    return b.as_markup()
+
+
+def main_menu_kb() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text="/trip"), KeyboardButton(text="/settings")]],
+        resize_keyboard=True,
+        is_persistent=True,
+    )
+
+
+def map_kb(url: str) -> InlineKeyboardMarkup:
+    b = InlineKeyboardBuilder()
+    b.button(text="🗺 Выбрать на карте", web_app=WebAppInfo(url=url))
     return b.as_markup()
 
 

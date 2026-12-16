@@ -11,8 +11,8 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
-from truckbot import database
-from truckbot.keyboards import LastCargoCD, last_cargo_kb
+from truckbot import config, database
+from truckbot.keyboards import LastCargoCD, last_cargo_kb, map_kb
 from truckbot.services import gpx as gpx_svc
 from truckbot.services import ors
 from truckbot.states import TripFlow
@@ -148,8 +148,10 @@ def setup_router(router: Router) -> None:
         await call.message.edit_reply_markup()
         await state.update_data(cargo_weight=lw, cargo_height=lh)
         await state.set_state(TripFlow.location_from)
+        kb = map_kb(config.WEBAPP_URL) if config.WEBAPP_URL else None
         await call.message.answer(
-            "📍 Откуда? Отправь геолокацию, адрес или «широта, долгота»:"
+            "📍 Откуда? Отправь геолокацию, адрес или «широта, долгота»:",
+            reply_markup=kb,
         )
         await call.answer()
 
@@ -175,8 +177,10 @@ def setup_router(router: Router) -> None:
             return
         await state.update_data(cargo_height=val)
         await state.set_state(TripFlow.location_from)
+        kb = map_kb(config.WEBAPP_URL) if config.WEBAPP_URL else None
         await message.answer(
-            "📍 Откуда? Отправь геолокацию, адрес или «широта, долгота»:"
+            "📍 Откуда? Отправь геолокацию, адрес или «широта, долгота»:",
+            reply_markup=kb,
         )
 
     @router.message(TripFlow.location_from, F.location)
@@ -187,9 +191,11 @@ def setup_router(router: Router) -> None:
         label = await ors.reverse_geocode(http_session, lon, lat)
         await state.update_data(from_lon=lon, from_lat=lat, from_name=label)
         await state.set_state(TripFlow.location_to)
+        kb = map_kb(config.WEBAPP_URL) if config.WEBAPP_URL else None
         await message.answer(
             f"✅ Откуда: {escape(label)}\n\n"
-            "📍 Куда? Отправь геолокацию, адрес или «широта, долгота»:"
+            "📍 Куда? Отправь геолокацию, адрес или «широта, долгота»:",
+            reply_markup=kb,
         )
 
     @router.message(TripFlow.location_from, F.text, ~Command("start", "settings", "trip", "cancel"))
@@ -211,9 +217,11 @@ def setup_router(router: Router) -> None:
             lon, lat, label = result
         await state.update_data(from_lon=lon, from_lat=lat, from_name=label)
         await state.set_state(TripFlow.location_to)
+        kb = map_kb(config.WEBAPP_URL) if config.WEBAPP_URL else None
         await message.answer(
             f"✅ Откуда: {escape(label)}\n\n"
-            "📍 Куда? Отправь геолокацию, адрес или «широта, долгота»:"
+            "📍 Куда? Отправь геолокацию, адрес или «широта, долгота»:",
+            reply_markup=kb,
         )
 
     @router.message(TripFlow.location_to, F.location)

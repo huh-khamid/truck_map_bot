@@ -8,6 +8,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 
 from truckbot import database
+from truckbot.keyboards import main_menu_kb
 from truckbot.states import VehicleSetup
 
 _WIDTH_DEFAULT = 2.55
@@ -38,7 +39,8 @@ def setup_router(router: Router) -> None:
             await message.answer(
                 f"С возвращением, {message.from_user.first_name}! 🚛\n\n"
                 "/trip — построить маршрут\n"
-                "/settings — изменить параметры ТС"
+                "/settings — изменить параметры ТС",
+                reply_markup=main_menu_kb(),
             )
             return
         await state.set_state(VehicleSetup.length)
@@ -99,5 +101,6 @@ def setup_router(router: Router) -> None:
             f"⚖️ Масса без груза: {data['weight_empty']} т\n"
             f"📐 Высота: {val} м\n"
             f"↔️ Ширина: {_WIDTH_DEFAULT} м (стандарт)\n\n"
-            "Используй /trip для построения маршрута."
+            "Используй /trip для построения маршрута.",
+            reply_markup=main_menu_kb(),
         )

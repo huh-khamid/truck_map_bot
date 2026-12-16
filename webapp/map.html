@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Выбор маршрута</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--tg-theme-bg-color, #fff);
+      color: var(--tg-theme-text-color, #111);
+    }
+    #map {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      bottom: 70px;
+    }
+    #panel {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      height: 70px;
+      background: var(--tg-theme-bg-color, #fff);
+      border-top: 1px solid rgba(0,0,0,.1);
+      padding: 10px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 3px;
+      z-index: 999;
+    }
+    #hint {
+      font-size: 14px;
+      font-weight: 600;
+    }
+    #info {
+      font-size: 12px;
+      color: var(--tg-theme-hint-color, #888);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  </style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+  <div id="hint">📍 Нажми на карте — точка «Откуда»</div>
+  <div id="info">Откуда: не выбрано &nbsp;|&nbsp; Куда: не выбрано</div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const tg = window.Telegram.WebApp;
+tg.expand();
+tg.enableClosingConfirmation();
+
+const map = L.map('map').setView([48.0, 20.0], 4);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap contributors',
+  maxZoom: 18,
+}).addTo(map);
+
+// Center on user location if available
+if (navigator.geolocation) {
+  navigator.geolocation.getCurrentPosition(
+    p => map.setView([p.coords.latitude, p.coords.longitude], 11),
+    () => {}
+  );
+}
+
+function makeCircleIcon(color) {
+  return L.divIcon({
+    html: `<div style="
+      width:22px;height:22px;
+      background:${color};
+      border:3px solid #fff;
+      border-radius:50%;
+      box-shadow:0 2px 8px rgba(0,0,0,.45);
+    "></div>`,
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+    className: '',
+  });
+}
+
+const fromIcon = makeCircleIcon('#4CAF50');
+const toIcon   = makeCircleIcon('#f44336');
+
+let from = null, to = null;
+let fromMarker = null, toMarker = null;
+
+const hintEl = document.getElementById('hint');
+const infoEl = document.getElementById('info');
+
+function fmt(pt) {
+  return pt ? `${pt.lat.toFixed(5)}, ${pt.lon.toFixed(5)}` : 'не выбрано';
+}
+
+function refresh() {
+  if (!from) {
+    hintEl.textContent = '📍 Нажми на карте — точка «Откуда»';
+    tg.MainButton.hide();
+  } else if (!to) {
+    hintEl.textContent = '📍 Нажми — точка «Куда»';
+    tg.MainButton.hide();
+  } else {
+    hintEl.textContent = '✅ Оба пункта выбраны';
+    tg.MainButton.setText('Построить маршрут');
+    tg.MainButton.show();
+  }
+  infoEl.textContent = `Откуда: ${fmt(from)}  |  Куда: ${fmt(to)}`;
+}
+
+map.on('click', e => {
+  const lat = e.latlng.lat, lon = e.latlng.lng;
+
+  if (!from) {
+    from = {lat, lon};
+    fromMarker = L.marker([lat, lon], {icon: fromIcon})
+      .addTo(map)
+      .bindPopup('<b>Откуда</b>')
+      .openPopup();
+  } else if (!to) {
+    to = {lat, lon};
+    toMarker = L.marker([lat, lon], {icon: toIcon})
+      .addTo(map)
+      .bindPopup('<b>Куда</b>')
+      .openPopup();
+  } else {
+    // Move the TO marker on repeated taps
+    to = {lat, lon};
+    toMarker.setLatLng([lat, lon]).openPopup();
+  }
+
+  refresh();
+});
+
+tg.MainButton.onClick(() => {
+  if (from && to) {
+    tg.sendData(JSON.stringify({from, to}));
+  }
+});
+
+refresh();
+</script>
+</body>
+</html>

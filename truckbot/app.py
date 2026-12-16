@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import pathlib
 from typing import Callable
 
 import aiohttp
@@ -15,8 +16,10 @@ from aiohttp import web
 
 from truckbot import config, database
 from truckbot.handlers import settings as settings_handler
-from truckbot.handlers import start, trip
+from truckbot.handlers import start, trip, webapp as webapp_handler
 from truckbot.middleware import AllowlistMiddleware
+
+_WEBAPP_DIR = pathlib.Path(__file__).parent.parent / "webapp"
 
 logging.basicConfig(
     level=logging.INFO,
@@ -39,6 +42,9 @@ def create_dispatcher() -> Dispatcher:
 
     # Create fresh Router instances so the dispatcher can be created multiple
     # times in tests (aiogram 3 Router can only belong to one parent).
+    r_webapp = Router()
+    webapp_handler.setup_router(r_webapp)
+
     r_start = Router()
     start.setup_router(r_start)
 
@@ -48,6 +54,8 @@ def create_dispatcher() -> Dispatcher:
     r_settings = Router()
     settings_handler.setup_router(r_settings)
 
+    # webapp router first so web_app_data is handled before FSM text handlers
+    dp.include_router(r_webapp)
     dp.include_router(r_start)
     dp.include_router(r_trip)
     dp.include_router(r_settings)
@@ -126,8 +134,12 @@ def build_app(bot: Bot | None = None, dp: Dispatcher | None = None) -> web.Appli
     dp.startup.register(_startup)
     dp.shutdown.register(_shutdown)
 
+    async def _webapp_map(request: web.Request) -> web.Response:
+        return web.FileResponse(_WEBAPP_DIR / "map.html")
+
     app = web.Application(middlewares=[_webhook_auth])
     app.router.add_get("/health", _health)
+    app.router.add_get("/webapp/map.html", _webapp_map)
     # aiohttp automatically handles HEAD for registered GET routes
 
     # secret_token=None because _webhook_auth middleware already enforced it
