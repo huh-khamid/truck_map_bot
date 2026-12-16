@@ -26,10 +26,10 @@ def setup_router(router: Router) -> None:
     @router.message(Command("cancel"))
     async def cmd_cancel(message: Message, state: FSMContext) -> None:
         if await state.get_state() is None:
-            await message.answer("Нечего отменять.")
+            await message.answer("Нечего отменять.", reply_markup=main_menu_kb())
             return
         await state.clear()
-        await message.answer("Отменено. /trip — маршрут, /settings — настройки.")
+        await message.answer("Отменено ✅", reply_markup=main_menu_kb())
 
     @router.message(CommandStart())
     async def cmd_start(message: Message, state: FSMContext, db_pool: asyncpg.Pool) -> None:
@@ -38,8 +38,7 @@ def setup_router(router: Router) -> None:
         if user and user["tractor_length"]:
             await message.answer(
                 f"С возвращением, {message.from_user.first_name}! 🚛\n\n"
-                "/trip — построить маршрут\n"
-                "/settings — изменить параметры ТС",
+                "Выбери действие 👇",
                 reply_markup=main_menu_kb(),
             )
             return

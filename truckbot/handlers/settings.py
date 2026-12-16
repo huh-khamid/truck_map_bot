@@ -8,7 +8,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from truckbot import database
-from truckbot.keyboards import SettingsCD, settings_kb
+from truckbot.keyboards import SettingsCD, main_menu_kb, settings_kb
 from truckbot.states import SettingsFlow
 
 _FIELD_LABELS = {
@@ -92,4 +92,4 @@ def setup_router(router: Router) -> None:
         db_field = _DB_FIELD[field]
         await database.update_user(db_pool, message.from_user.id, **{db_field: val})
         await state.clear()
-        await message.answer(f"✅ {label.capitalize()} обновлена: {val}")
+        await message.answer(f"✅ {label.capitalize()} обновлена: {val}", reply_markup=main_menu_kb())

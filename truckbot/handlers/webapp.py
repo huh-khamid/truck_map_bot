@@ -11,6 +11,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 
 from truckbot.handlers.trip import _build_route
+from truckbot.keyboards import main_menu_kb
 from truckbot.services import ors
 from truckbot.states import TripFlow
 
@@ -39,7 +40,8 @@ def setup_router(router: Router) -> None:
         state_data = await state.get_data()
         if "cargo_weight" not in state_data:
             await message.answer(
-                "Сначала начни /trip и укажи параметры груза, затем открой карту."
+                "Сначала начни маршрут — нажми /trip и укажи параметры груза.",
+                reply_markup=main_menu_kb(),
             )
             return
 

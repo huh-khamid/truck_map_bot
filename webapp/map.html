@@ -3,52 +3,134 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Выбор маршрута</title>
+  <title>Маршрут</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      font-family: system-ui, -apple-system, sans-serif;
-      background: var(--tg-theme-bg-color, #fff);
-      color: var(--tg-theme-text-color, #111);
+      font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
+      background: var(--tg-theme-bg-color, #17212b);
+      color: var(--tg-theme-text-color, #f5f5f5);
+      height: 100dvh;
+      overflow: hidden;
     }
+
     #map {
       position: fixed;
-      top: 0; left: 0; right: 0;
-      bottom: 70px;
+      inset: 0 0 90px 0;
     }
+
+    /* Leaflet popup tweak */
+    .leaflet-popup-content-wrapper {
+      border-radius: 10px;
+      box-shadow: 0 4px 20px rgba(0,0,0,.35);
+    }
+    .leaflet-popup-content {
+      font-size: 14px;
+      font-weight: 600;
+      margin: 8px 14px;
+    }
+
+    /* ── Bottom panel ── */
     #panel {
       position: fixed;
       bottom: 0; left: 0; right: 0;
-      height: 70px;
-      background: var(--tg-theme-bg-color, #fff);
-      border-top: 1px solid rgba(0,0,0,.1);
-      padding: 10px 16px;
+      height: 90px;
+      background: var(--tg-theme-bg-color, #17212b);
+      border-top: 1px solid rgba(255,255,255,.07);
       display: flex;
       flex-direction: column;
       justify-content: center;
-      gap: 3px;
+      gap: 8px;
+      padding: 10px 16px;
       z-index: 999;
     }
-    #hint {
-      font-size: 14px;
-      font-weight: 600;
+
+    /* ── Step row ── */
+    #steps {
+      display: flex;
+      align-items: center;
+      gap: 10px;
     }
-    #info {
+
+    .step {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .badge {
+      width: 26px; height: 26px;
+      border-radius: 50%;
+      background: rgba(255,255,255,.12);
+      color: var(--tg-theme-hint-color, #708499);
+      font-size: 13px;
+      font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      transition: background .2s, color .2s;
+    }
+    .badge.active { background: var(--tg-theme-button-color, #2b9af3); color: #fff; }
+
+    .step-info { min-width: 0; }
+    .step-label {
+      font-size: 10px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      color: var(--tg-theme-hint-color, #708499);
+      line-height: 1.2;
+    }
+    .step-val {
       font-size: 12px;
-      color: var(--tg-theme-hint-color, #888);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      line-height: 1.4;
+      color: var(--tg-theme-text-color, #f5f5f5);
+    }
+
+    .sep {
+      color: var(--tg-theme-hint-color, #708499);
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    /* ── Hint text ── */
+    #hint {
+      font-size: 12px;
+      color: var(--tg-theme-hint-color, #708499);
+      text-align: center;
     }
   </style>
 </head>
 <body>
+
 <div id="map"></div>
+
 <div id="panel">
-  <div id="hint">📍 Нажми на карте — точка «Откуда»</div>
-  <div id="info">Откуда: не выбрано &nbsp;|&nbsp; Куда: не выбрано</div>
+  <div id="steps">
+    <div class="step">
+      <div class="badge" id="b1">1</div>
+      <div class="step-info">
+        <div class="step-label">Откуда</div>
+        <div class="step-val" id="from-val">не выбрано</div>
+      </div>
+    </div>
+    <div class="sep">→</div>
+    <div class="step">
+      <div class="badge" id="b2">2</div>
+      <div class="step-info">
+        <div class="step-label">Куда</div>
+        <div class="step-val" id="to-val">не выбрано</div>
+      </div>
+    </div>
+  </div>
+  <div id="hint">Нажми на карте — точка отправления</div>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -57,87 +139,94 @@ const tg = window.Telegram.WebApp;
 tg.expand();
 tg.enableClosingConfirmation();
 
-const map = L.map('map').setView([48.0, 20.0], 4);
+/* ── Map ── */
+const map = L.map('map', { zoomControl: true }).setView([48.0, 20.0], 4);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   attribution: '© OpenStreetMap contributors',
-  maxZoom: 18,
+  maxZoom: 19,
 }).addTo(map);
 
-// Center on user location if available
-if (navigator.geolocation) {
-  navigator.geolocation.getCurrentPosition(
-    p => map.setView([p.coords.latitude, p.coords.longitude], 11),
-    () => {}
-  );
-}
+/* Try to center on user */
+navigator.geolocation?.getCurrentPosition(
+  p => map.setView([p.coords.latitude, p.coords.longitude], 11),
+  () => {}
+);
 
-function makeCircleIcon(color) {
+/* ── Markers ── */
+function circleIcon(color) {
   return L.divIcon({
     html: `<div style="
-      width:22px;height:22px;
+      width:20px;height:20px;
       background:${color};
-      border:3px solid #fff;
+      border:3px solid rgba(255,255,255,.95);
       border-radius:50%;
-      box-shadow:0 2px 8px rgba(0,0,0,.45);
+      box-shadow:0 2px 10px rgba(0,0,0,.55);
     "></div>`,
-    iconSize: [22, 22],
-    iconAnchor: [11, 11],
-    className: '',
+    iconSize: [20,20], iconAnchor: [10,10], className: '',
   });
 }
-
-const fromIcon = makeCircleIcon('#4CAF50');
-const toIcon   = makeCircleIcon('#f44336');
+const fromIcon = circleIcon('#4caf50');
+const toIcon   = circleIcon('#ef5350');
 
 let from = null, to = null;
-let fromMarker = null, toMarker = null;
+let fromM = null, toM = null;
 
-const hintEl = document.getElementById('hint');
-const infoEl = document.getElementById('info');
+/* ── UI refs ── */
+const hintEl  = document.getElementById('hint');
+const fromVal = document.getElementById('from-val');
+const toVal   = document.getElementById('to-val');
+const b1 = document.getElementById('b1');
+const b2 = document.getElementById('b2');
 
-function fmt(pt) {
-  return pt ? `${pt.lat.toFixed(5)}, ${pt.lon.toFixed(5)}` : 'не выбрано';
+function coords(pt) {
+  return `${pt.lat.toFixed(5)}, ${pt.lon.toFixed(5)}`;
 }
 
 function refresh() {
+  fromVal.textContent = from ? coords(from) : 'не выбрано';
+  toVal.textContent   = to   ? coords(to)   : 'не выбрано';
+
+  b1.classList.toggle('active', !!from);
+  b2.classList.toggle('active', !!to);
+
   if (!from) {
-    hintEl.textContent = '📍 Нажми на карте — точка «Откуда»';
+    hintEl.textContent = 'Нажми на карте — точка отправления';
     tg.MainButton.hide();
   } else if (!to) {
-    hintEl.textContent = '📍 Нажми — точка «Куда»';
+    hintEl.textContent = 'Нажми — точка назначения';
     tg.MainButton.hide();
   } else {
-    hintEl.textContent = '✅ Оба пункта выбраны';
+    hintEl.textContent = 'Готово! Нажми кнопку ниже';
     tg.MainButton.setText('Построить маршрут');
     tg.MainButton.show();
   }
-  infoEl.textContent = `Откуда: ${fmt(from)}  |  Куда: ${fmt(to)}`;
 }
 
+/* ── Tap handler ── */
 map.on('click', e => {
-  const lat = e.latlng.lat, lon = e.latlng.lng;
+  const {lat, lng: lon} = e.latlng;
 
   if (!from) {
     from = {lat, lon};
-    fromMarker = L.marker([lat, lon], {icon: fromIcon})
+    fromM = L.marker([lat, lon], {icon: fromIcon})
       .addTo(map)
       .bindPopup('<b>Откуда</b>')
       .openPopup();
   } else if (!to) {
     to = {lat, lon};
-    toMarker = L.marker([lat, lon], {icon: toIcon})
+    toM = L.marker([lat, lon], {icon: toIcon})
       .addTo(map)
       .bindPopup('<b>Куда</b>')
       .openPopup();
   } else {
-    // Move the TO marker on repeated taps
     to = {lat, lon};
-    toMarker.setLatLng([lat, lon]).openPopup();
+    toM.setLatLng([lat, lon]).openPopup();
   }
 
   refresh();
 });
 
+/* ── Send ── */
 tg.MainButton.onClick(() => {
   if (from && to) {
     tg.sendData(JSON.stringify({from, to}));

@@ -33,10 +33,12 @@ def main_menu_kb() -> ReplyKeyboardMarkup:
     )
 
 
-def map_kb(url: str) -> InlineKeyboardMarkup:
-    b = InlineKeyboardBuilder()
-    b.button(text="🗺 Выбрать на карте", web_app=WebAppInfo(url=url))
-    return b.as_markup()
+def location_kb(url: str) -> ReplyKeyboardMarkup:
+    """ReplyKeyboard with web_app button — sendData() only works from ReplyKeyboard."""
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text="🗺 Выбрать на карте", web_app=WebAppInfo(url=url))]],
+        resize_keyboard=True,
+    )
 
 
 def settings_kb() -> InlineKeyboardMarkup:
